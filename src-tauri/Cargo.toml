@@ -1,6 +1,6 @@
 [package]
 name = "dataworker"
-version = "0.1.0"
+version = "1.0.0"
 description = "DataWorker"
 authors = ["Benno"]
 edition = "2024"
