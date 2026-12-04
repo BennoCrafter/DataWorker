@@ -2,16 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "side-tab",
-        "value": "*",
-        "files": [
-          "src/interactions.css"
-        ],
-        "createdAt": "2026-12-04T17:10:26.336Z",
-        "reason": "Claude triage: lines are column drag-and-drop insertion markers (.drop-before/.drop-after), a functional drop indicator, not a decorative card stripe"
-      }
-    ]
+    "ignoreValues": []
   }
 }
