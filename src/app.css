@@ -218,7 +218,7 @@ h3.panel-title { margin-top: 1.25rem; }
 .field-item { padding: 0.6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .field-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .field-main > input { flex: 1 1 10rem; width: auto; }
-.choices { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.6rem; padding-left: 0.75rem; border-left: 3px solid var(--border); }
+.choices { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.6rem; padding-left: 0.75rem; }
 .choice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .choice-row > .input { flex: 1 1 8rem; width: auto; }
 .choice-row .tag { min-width: 5rem; text-align: center; }
