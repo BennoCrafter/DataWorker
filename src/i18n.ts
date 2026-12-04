@@ -156,6 +156,17 @@ const en = {
   'common.down': 'Down',
   'common.showInFinder': 'Show in Finder',
   'common.showFile': 'Show in folder',
+  // --- interactions ---
+  'menu.rename': 'Rename',
+  'menu.renameLabel': 'Library name',
+  'menu.changeIcon': 'Change icon',
+  'menu.exportCsv': 'Export as CSV…',
+  'menu.deleteLibrary': 'Delete library…',
+  'menu.more': 'More for "{name}"',
+  'sidebar.resize': 'Sidebar width',
+  'table.resizeHint': 'Drag to change the width, double-click to reset',
+  'reorder.handle': 'Move "{name}" (drag or Alt+arrow keys)',
+  'detail.open': 'Details',
 }
 
 export type Key = keyof typeof en
@@ -315,6 +326,17 @@ const de: Record<Key, string> = {
   'common.down': 'Runter',
   'common.showInFinder': 'Im Finder zeigen',
   'common.showFile': 'Im Ordner zeigen',
+  // --- interactions ---
+  'menu.rename': 'Umbenennen',
+  'menu.renameLabel': 'Name der Bibliothek',
+  'menu.changeIcon': 'Symbol ändern',
+  'menu.exportCsv': 'Als CSV exportieren…',
+  'menu.deleteLibrary': 'Bibliothek löschen…',
+  'menu.more': 'Mehr zu „{name}“',
+  'sidebar.resize': 'Breite der Seitenleiste',
+  'table.resizeHint': 'Ziehen ändert die Breite, Doppelklick setzt sie zurück',
+  'reorder.handle': '„{name}“ verschieben (ziehen oder Wahl+Pfeiltasten)',
+  'detail.open': 'Details',
 }
 
 export const lang = (): 'de' | 'en' =>

@@ -1,15 +1,17 @@
-// Show/hide table columns with checkboxes and change their order with Up/Down buttons.
+// Show/hide table columns with checkboxes; drag the grip (or Alt+↑/↓ on it) to change their order.
 import { For } from 'solid-js'
-import { ArrowDown, ArrowUp } from 'lucide-solid'
+import { GripVertical } from 'lucide-solid'
 import { isHidden, lib, orderedFields, setLayout } from '../state'
 import { t } from '../i18n'
+import { createReorder, move, moveByKey } from '../dnd'
 
 export function ColumnsPanel(p: { onClose: () => void }) {
-  const move = (i: number, by: number) => {
-    const keys = orderedFields().map((f) => f.key)
-    ;[keys[i], keys[i + by]] = [keys[i + by], keys[i]]
-    setLayout({ columnOrder: keys })
+  let list!: HTMLOListElement
+  const reorder = (from: number, to: number) => {
+    setLayout({ columnOrder: move(orderedFields().map((f) => f.key), from, to) })
+    queueMicrotask(() => list.querySelectorAll<HTMLElement>('.grip')[to]?.focus())
   }
+  const dnd = createReorder({ axis: 'y', items: () => [...list.children] as HTMLElement[], onDrop: reorder })
   const show = (key: string, on: boolean) => {
     const hidden = (lib()!.layout.hidden ?? []).filter((k) => k !== key)
     setLayout({ hidden: on ? hidden : [...hidden, key] })
@@ -17,20 +19,18 @@ export function ColumnsPanel(p: { onClose: () => void }) {
   return (
     <section class="panel" aria-label={t('columns.title')}>
       <h2 class="panel-title">{t('columns.title')}</h2>
-      <ol class="column-list">
+      <ol ref={list} class="column-list">
         <For each={orderedFields()}>{(f, i) => (
-          <li>
+          <li class="reorderable" classList={{ dragging: dnd.isDragged(i()) }} style={dnd.style(i())}>
+            <button type="button" class="grip" aria-label={t('reorder.handle', { name: f.label })}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onPointerDown={(e) => dnd.start(e, i())}
+              onKeyDown={(e) => moveByKey(e, i(), orderedFields().length, reorder)}>
+              <GripVertical size={20} aria-hidden="true" />
+            </button>
             <label class="check">
               <input type="checkbox" checked={!isHidden(f.key)} onChange={(e) => show(f.key, e.currentTarget.checked)} />
               {f.label}
             </label>
-            <span class="spacer" />
-            <button class="btn small" disabled={i() === 0} onClick={() => move(i(), -1)}>
-              <ArrowUp size={18} aria-hidden="true" />{t('common.up')}
-            </button>
-            <button class="btn small" disabled={i() === orderedFields().length - 1} onClick={() => move(i(), 1)}>
-              <ArrowDown size={18} aria-hidden="true" />{t('common.down')}
-            </button>
           </li>
         )}</For>
       </ol>
