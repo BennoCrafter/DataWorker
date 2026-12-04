@@ -4,7 +4,7 @@ import { Portal } from 'solid-js/web'
 
 export type MenuItem = { label: string; run: () => void; danger?: boolean } | 'separator'
 
-export function ContextMenu(p: { x: number; y: number; label: string; items: MenuItem[]; onClose: () => void }) {
+export function ContextMenu(p: { x: number; y: number; label: string; items: MenuItem[]; onClose: () => void; anchor?: HTMLElement }) {
   let el!: HTMLDivElement
   const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]')]
   const opener = document.activeElement as HTMLElement | null
@@ -13,7 +13,13 @@ export function ContextMenu(p: { x: number; y: number; label: string; items: Men
     p.onClose()
     if (refocus) opener?.focus()
   }
-  const outside = (e: PointerEvent) => { if (!el.contains(e.target as Node)) close(false) }
+  const outside = (e: PointerEvent) => {
+    const target = e.target as Node
+    if (el.contains(target)) return
+    // a press on the "…" button that opened us closes the menu and swallows the click, so it toggles instead of reopening
+    if (p.anchor?.contains(target)) p.anchor.addEventListener('click', (c) => c.stopPropagation(), { capture: true, once: true })
+    close(false)
+  }
   const blur = () => close(false)
 
   onMount(() => {

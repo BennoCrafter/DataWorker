@@ -18,7 +18,7 @@ const clamp = (w: number) => Math.round(Math.min(MAX, Math.max(MIN, w)))
 
 export function Sidebar() {
   let nav!: HTMLElement, list!: HTMLUListElement
-  const [menu, setMenu] = createSignal<{ x: number; y: number; l: LibrarySummary }>()
+  const [menu, setMenu] = createSignal<{ x: number; y: number; l: LibrarySummary; anchor?: HTMLElement }>()
   const [renaming, setRenaming] = createSignal<string>()
   const [iconFor, setIconFor] = createSignal<LibrarySummary>()
 
@@ -30,7 +30,7 @@ export function Sidebar() {
   }
   const dnd = createReorder({ axis: 'y', items: () => [...list.children] as HTMLElement[], onDrop: reorder })
 
-  const openMenu = (l: LibrarySummary, x: number, y: number) => setMenu({ x, y, l })
+  const openMenu = (l: LibrarySummary, x: number, y: number, anchor?: HTMLElement) => setMenu({ x, y, l, anchor })
   const menuItems = (l: LibrarySummary) => [
     { label: t('menu.rename'), run: () => setRenaming(l.id) },
     { label: t('menu.changeIcon'), run: () => setIconFor(l) },
@@ -89,7 +89,7 @@ export function Sidebar() {
                 </button>
                 <button class="lib-more" aria-haspopup="menu" aria-label={t('menu.more', { name: l.name })}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu(l, r.left, r.bottom + 4) }}>
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu(l, r.left, r.bottom + 4, e.currentTarget) }}>
                   <Ellipsis size={18} aria-hidden="true" />
                 </button>
               </>
@@ -113,7 +113,7 @@ export function Sidebar() {
         onPointerDown={startResize} onDblClick={() => setWidth(null)} onKeyDown={resizeKeys} />
 
       <Show when={menu()} keyed>{(m) => (
-        <ContextMenu x={m.x} y={m.y} label={m.l.name} items={menuItems(m.l)} onClose={() => setMenu(undefined)} />
+        <ContextMenu x={m.x} y={m.y} label={m.l.name} items={menuItems(m.l)} onClose={() => setMenu(undefined)} anchor={m.anchor} />
       )}</Show>
       <Show when={iconFor()} keyed>{(l) => (
         <Modal title={t('menu.changeIcon')} onClose={() => setIconFor(undefined)}>

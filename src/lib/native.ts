@@ -96,5 +96,10 @@ export const attachmentPath = (info: AppInfo, libraryId: string, name: string) =
 export const importCsv = (path: string) => invoke<Library>('import_csv', { path })
 export const exportCsv = (libraryId: string, path: string) => invoke<void>('export_csv', { libraryId, path })
 
+/** Zips all libraries into <dataDir>/backups now and keeps the newest `keep`; returns the zip's path. */
+export const backupNow = (keep: number) => invoke<string>('backup_now', { keep })
+/** Same, but only when the newest backup is older than `intervalDays`; null if none was due. */
+export const backupIfDue = (intervalDays: number, keep: number) => invoke<string | null>('backup_if_due', { intervalDays, keep })
+
 /** Native menu items arrive as a `menu` event with one of these payloads (About is the native panel, Help opens the README in Rust). */
 export type MenuCommand = 'new-library' | 'new-record' | 'import-csv' | 'export-csv' | 'settings' | 'check-updates' | 'find'

@@ -3,7 +3,7 @@ import { For } from 'solid-js'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { ChevronRight } from 'lucide-solid'
 import { prefs, setPref, type Prefs } from '../prefs'
-import { fail, info } from '../state'
+import { backupNow, fail, info } from '../state'
 import { checkForUpdate, checking } from '../update'
 import { t, type Key } from '../i18n'
 import { isMac } from '../lib/env'
@@ -25,11 +25,22 @@ function Choice<K extends 'language' | 'appearance' | 'textSize'>(p: { pref: K; 
   )
 }
 
-function Toggle(p: { pref: 'contrast' | 'autoUpdate'; label: Key }) {
+function Toggle(p: { pref: 'contrast' | 'autoUpdate' | 'autoBackup'; label: Key }) {
   return (
     <label class="settings-row">
       <span class="label">{t(p.label)}</span>
       <input type="checkbox" role="switch" class="switch" checked={prefs[p.pref]} onChange={(e) => setPref(p.pref, e.currentTarget.checked)} />
+    </label>
+  )
+}
+
+function Number(p: { pref: 'backupDays' | 'backupKeep'; label: Key; unit: Key; options: number[] }) {
+  return (
+    <label class="settings-row">
+      <span class="label">{t(p.label)}</span>
+      <select class="input" value={prefs[p.pref]} onChange={(e) => setPref(p.pref, +e.currentTarget.value)}>
+        <For each={p.options}>{(n) => <option value={n}>{t(p.unit, { count: n })}</option>}</For>
+      </select>
     </label>
   )
 }
@@ -59,6 +70,20 @@ export function Settings(p: { onClose: () => void }) {
           <button class="btn" onClick={() => revealItemInDir(info().dataDir).catch(fail)}>
             {t(isMac ? 'common.showInFinder' : 'common.showFile')}
           </button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <Toggle pref="autoBackup" label="backup.auto" />
+        <Number pref="backupDays" label="backup.every" unit="backup.days" options={[1, 3, 7, 14, 30]} />
+        <Number pref="backupKeep" label="backup.keep" unit="backup.count" options={[3, 5, 10, 20, 50]} />
+        <div class="settings-row">
+          <span class="label">{t('backup.folder')}</span>
+          <span class="spacer" />
+          <button class="btn" onClick={() => revealItemInDir(`${info().dataDir}/backups`).catch(() => revealItemInDir(info().dataDir).catch(fail))}>
+            {t(isMac ? 'common.showInFinder' : 'common.showFile')}
+          </button>
+          <button class="btn" onClick={backupNow}>{t('backup.now')}</button>
         </div>
       </div>
 

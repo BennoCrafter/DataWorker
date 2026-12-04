@@ -114,6 +114,8 @@ const handlers: Record<string, (a: A) => unknown> = {
   },
   import_csv: () => { const l = fromCsv('Imported movies', 'film', movies); libs.push(l); return l },
   export_csv: () => undefined,
+  backup_now: () => '/mock/backups/DataWorker-now.zip',
+  backup_if_due: () => null,
   // plugins
   'plugin:dialog|message': (a) => {
     const ok = typeof a.buttons === 'object' && a.buttons ? (Object.values(a.buttons)[0] as string[])[0] : 'Yes'

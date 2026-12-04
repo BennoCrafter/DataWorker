@@ -1,5 +1,5 @@
 // App state: the library list, the open library, search/filters/sort, toasts, and the actions that change them.
-import { createMemo, createRoot, createSignal } from 'solid-js'
+import { batch, createEffect, createMemo, createRoot, createSignal, on } from 'solid-js'
 import { createSolidTable, getCoreRowModel, getSortedRowModel, type ColumnSizingState, type SortingState, type SortingFn, type Updater } from '@tanstack/solid-table'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { confirmDialog } from './components/Confirm'
@@ -156,6 +156,14 @@ export async function startup() {
     if (pick) await selectLibrary(pick.id)
   } catch (e) { fail(e) }
   setLoaded(true)
+  if (prefs.autoBackup) api.backupIfDue(prefs.backupDays, prefs.backupKeep).catch(fail)
+}
+
+export async function backupNow() {
+  try {
+    await api.backupNow(prefs.backupKeep)
+    toast(t('backup.done'))
+  } catch (e) { fail(e) }
 }
 
 export const deleteCurrentLibrary = () => { const l = lib(); if (l) return deleteLibrary(l.id) }
@@ -216,7 +224,8 @@ const replaceRecord = (rec: DataRecord) => {
   if (l) setLib({ ...l, records: l.records.map((r) => (r.id === rec.id ? rec : r)) })
 }
 
-export async function saveValue(recordId: string, key: string, value: string) {
+export async function saveValue(recordId: string, key: string, value: string): Promise<void> {
+  if (recordId === DRAFT) return saveDraft(key, value)
   const l = lib()
   const rec = l?.records.find((r) => r.id === recordId)
   if (!l || !rec || (rec.values[key] ?? '') === value) return
@@ -225,19 +234,47 @@ export async function saveValue(recordId: string, key: string, value: string) {
   try { replaceRecord(await api.updateRecord(l.id, recordId, { [key]: value })) } catch (e) { replaceRecord(rec); fail(e) }
 }
 
-/** Adds an empty record and shows it in the Form view; clears the search so it can't hide. */
-export async function newRecord() {
+// "New record" only shows a local draft; it's saved once a field gets a value, so empty records never reach disk.
+const DRAFT = 'draft'
+let draftSaving: Promise<string | undefined> | undefined
+
+async function saveDraft(key: string, value: string): Promise<void> {
+  if (draftSaving) {
+    const id = await draftSaving
+    if (id) await saveValue(id, key, value)
+    return
+  }
+  const l = lib()
+  if (!l || !value.trim()) return
+  draftSaving = api.createRecord(l.id, { [key]: value }).then((rec) => {
+    if (lib()?.id === l.id) setLib({ ...lib()!, records: lib()!.records.map((r) => r.id === DRAFT ? rec : r) })
+    if (formId() === DRAFT) setFormId(rec.id)
+    refreshLibraries()
+    return rec.id
+  }, (e) => { fail(e); return undefined })
+  try { await draftSaving } finally { draftSaving = undefined }
+}
+
+/** Drops an unsaved draft once the user moves on (other record, view or library). */
+function dropDraft() {
+  const l = lib()
+  if (!draftSaving && l?.records.some((r) => r.id === DRAFT)) setLib({ ...l, records: l.records.filter((r) => r.id !== DRAFT) })
+}
+
+/** Shows an empty draft in the Form view; clears the search so it can't hide. */
+export function newRecord() {
   const l = lib()
   if (!l) return
-  try {
-    const rec = await api.createRecord(l.id, {})
+  dropDraft()
+  const now = new Date().toISOString()
+  // batched so the drop-draft effect only sees the finished state
+  batch(() => {
     setSearch('')
     setFilters([])
-    setLib({ ...lib()!, records: [...lib()!.records, rec] })
-    setFormId(rec.id)
+    setLib({ ...lib()!, records: [...lib()!.records, { id: DRAFT, values: {}, createdAt: now, updatedAt: now }] })
+    setFormId(DRAFT)
     setView('form')
-    refreshLibraries()
-  } catch (e) { fail(e) }
+  })
 }
 
 /** A short name for a record: its first filled text value. */
@@ -252,6 +289,7 @@ export async function deleteRecord(rec: DataRecord) {
   if (!l) return
   const yes = await confirmDialog(t('confirm.deleteRecord', { title: recordTitle(rec) }), { okLabel: t('common.delete'), danger: true })
   if (!yes) return
+  if (rec.id === DRAFT) return dropDraft()
   const index = l.records.findIndex((r) => r.id === rec.id)
   try {
     const removed = await api.deleteRecord(l.id, rec.id)
@@ -298,3 +336,5 @@ async function updateViews(views: SavedView[]) {
   setLib({ ...l, views })
   await api.updateLibrary(l.id, { views }).catch(fail)
 }
+
+createRoot(() => createEffect(on([formId, () => view(), () => lib()?.id], ([id, v]) => { if (id !== DRAFT || v !== 'form') dropDraft() }, { defer: true })))

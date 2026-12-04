@@ -1,4 +1,5 @@
 //! Tauri commands — the backend half of the contract in src/lib/native.ts.
+mod backup;
 mod csv;
 mod library;
 mod menu;
@@ -44,6 +45,9 @@ fn export_csv(store: State<Store>, library_id: String, path: String) -> Res<()> 
     std::fs::write(path, csv::export(&library.fields, &library.records)).map_err(|e| e.to_string())
 }
 
+#[tauri::command] fn backup_now(store: State<Store>, keep: usize) -> Res<String> { backup::create(&store, keep) }
+#[tauri::command] fn backup_if_due(store: State<Store>, interval_days: u64, keep: usize) -> Res<Option<String>> { backup::if_due(&store, interval_days, keep) }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -59,7 +63,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info, list_libraries, get_library, create_library, update_library, delete_library, restore_library,
-            create_record, update_record, delete_record, restore_record, add_attachment, import_csv, export_csv
+            create_record, update_record, delete_record, restore_record, add_attachment, import_csv, export_csv,
+            backup_now, backup_if_due
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
