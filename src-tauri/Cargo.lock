@@ -734,6 +734,8 @@ dependencies = [
 name = "dataworker"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "regex",
  "serde",
  "serde_json",
  "tauri",
@@ -742,6 +744,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "uuid",
 ]
 
 [[package]]
