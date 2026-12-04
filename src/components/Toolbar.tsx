@@ -31,6 +31,7 @@ export function Toolbar() {
         {/* "Delete library…" lives in the sidebar's right-click menu and the field editor, not up here */}
         <button class="btn quiet" onClick={() => setDialog('edit-fields')}><Pencil size={18} aria-hidden="true" />{t('library.editFields')}</button>
         <button class="btn quiet" onClick={exportCsv}><Download size={18} aria-hidden="true" />{t('library.export')}</button>
+        <button class="btn primary" onClick={newRecord}><Plus size={18} aria-hidden="true" />{t('record.new')}</button>
       </header>
 
       <div class="toolbar">
@@ -64,8 +65,6 @@ export function Toolbar() {
             <Columns3 size={18} aria-hidden="true" />{t('columns.button')}
           </button>
         </Show>
-        <span class="spacer" />
-        <button class="btn primary" onClick={newRecord}><Plus size={18} aria-hidden="true" />{t('record.new')}</button>
       </div>
 
       <Transition name="drop">

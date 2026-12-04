@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@tanstack/solid-table": "^8.21.3",
-    "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-dialog": "~2",
+    "@tauri-apps/api": "~2.12.5",
+    "@tauri-apps/plugin-dialog": "~2.8.4",
     "@tauri-apps/plugin-opener": "~2",
     "@tauri-apps/plugin-process": "~2",
     "@tauri-apps/plugin-updater": "~2",
