@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "desktop": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "bump": "node scripts/bump.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@tanstack/solid-table": "^8.21.3",
