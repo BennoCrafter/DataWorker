@@ -8,9 +8,13 @@ export interface Prefs {
   textSize: 'normal' | 'large' | 'xlarge'
   contrast: boolean
   autoUpdate: boolean
+  /** px; null = default width */
+  sidebarWidth: number | null
+  /** library ids in the user's sidebar order; libraries not in it go last */
+  libraryOrder: string[]
 }
 
-const DEFAULTS: Prefs = { language: 'system', appearance: 'system', textSize: 'normal', contrast: false, autoUpdate: true }
+const DEFAULTS: Prefs = { language: 'system', appearance: 'system', textSize: 'normal', contrast: false, autoUpdate: true, sidebarWidth: null, libraryOrder: [] }
 const load = (): Prefs => {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('prefs') ?? '{}') } } catch { return DEFAULTS }
 }
@@ -32,6 +36,8 @@ export async function applyPrefs() {
   else root.dataset.theme = prefs.appearance
   root.dataset.contrast = prefs.contrast ? 'high' : ''
   root.style.fontSize = SIZES[prefs.textSize]
+  if (prefs.sidebarWidth) root.style.setProperty('--sidebar-w', `${prefs.sidebarWidth}px`)
+  else root.style.removeProperty('--sidebar-w')
   if (isDesktop) {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     await getCurrentWindow().setTheme(prefs.appearance === 'system' ? null : prefs.appearance).catch(() => {})

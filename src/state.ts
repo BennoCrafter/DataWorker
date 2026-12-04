@@ -1,6 +1,6 @@
 // App state: the library list, the open library, search/filters/sort, toasts, and the actions that change them.
 import { createMemo, createRoot, createSignal } from 'solid-js'
-import { createSolidTable, getCoreRowModel, getSortedRowModel, type SortingState, type SortingFn } from '@tanstack/solid-table'
+import { createSolidTable, getCoreRowModel, getSortedRowModel, type ColumnSizingState, type SortingState, type SortingFn, type Updater } from '@tanstack/solid-table'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { confirmDialog } from './components/Confirm'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -9,6 +9,7 @@ import type { AppInfo, DataRecord, Field, Library, LibraryLayout, LibrarySummary
 import { matches, parseNum, type Filter } from './filter'
 import { t } from './i18n'
 import { isMac } from './lib/env'
+import { prefs } from './prefs'
 
 export const [info, setInfo] = createSignal<AppInfo>({ version: '', dataDir: '' })
 export const [libraries, setLibraries] = createSignal<LibrarySummary[]>([])
@@ -21,6 +22,8 @@ export const [sorting, setSorting] = createSignal<SortingState>([])
 export const [formId, setFormId] = createSignal<string>()
 export const [dialog, setDialog] = createSignal<'settings' | 'edit-fields' | 'new-library' | null>(null)
 export const [loaded, setLoaded] = createSignal(false)
+/** The record shown in the Detail window (table double-click / Enter). */
+export const [detailId, setDetailId] = createSignal<string>()
 
 // ---------- toasts ----------
 export interface Toast { id: number; text: string; action?: { label: string; run: () => void } }
@@ -57,6 +60,17 @@ export function setLayout(patch: Partial<LibraryLayout>) {
 }
 export const setView = (v: NonNullable<LibraryLayout['view']>) => setLayout({ view: v })
 
+// column widths change on every pointer move while resizing: kept apart from lib() and stored once the drag settles
+export const [columnSizing, setColumnSizing] = createSignal<ColumnSizingState>({})
+let widthsTimer: ReturnType<typeof setTimeout> | undefined
+function flushWidths() {
+  if (widthsTimer === undefined) return
+  clearTimeout(widthsTimer)
+  widthsTimer = undefined
+  setLayout({ columnWidths: columnSizing() })
+}
+const resolve = <T,>(u: Updater<T>, old: T) => (typeof u === 'function' ? (u as (o: T) => T)(old) : u)
+
 // ---------- the rows every view shows: searched, filtered, sorted ----------
 const numSort: SortingFn<DataRecord> = (a, b, id) => {
   const x = parseNum(a.getValue<string>(id)), y = parseNum(b.getValue<string>(id))
@@ -66,12 +80,11 @@ const textSort: SortingFn<DataRecord> = (a, b, id) =>
   a.getValue<string>(id).localeCompare(b.getValue<string>(id), undefined, { numeric: true, sensitivity: 'base' })
 
 export const table = createRoot(() => {
-  const data = createMemo(() => {
-    const l = lib()
-    return l ? l.records.filter((r) => matches(r, l.fields, search(), filters())) : []
-  })
-  // memos: TanStack recomputes whenever it sees a new array
-  const columns = createMemo(() => orderedFields().map((f) => ({
+  // memos: TanStack recomputes whenever it sees a new array; layout-only changes keep the same records and fields
+  const records = createMemo(() => lib()?.records ?? [])
+  const fields = createMemo(() => lib()?.fields ?? [])
+  const data = createMemo(() => records().filter((r) => matches(r, fields(), search(), filters())))
+  const columns = createMemo(() => fields().map((f) => ({
     id: f.key,
     accessorFn: (r: DataRecord) => r.values[f.key] ?? '',
     sortingFn: ['number', 'currency', 'rating'].includes(f.type) ? numSort : textSort,
@@ -83,8 +96,19 @@ export const table = createRoot(() => {
     state: {
       get sorting() { return sorting() },
       get columnVisibility() { return visibility() },
+      get columnOrder() { return lib()?.layout.columnOrder ?? [] },
+      get columnSizing() { return columnSizing() },
     },
-    onSortingChange: (u) => setSorting(typeof u === 'function' ? u(sorting()) : u),
+    onSortingChange: (u) => setSorting(resolve(u, sorting())),
+    onColumnOrderChange: (u) => setLayout({ columnOrder: resolve(u, lib()?.layout.columnOrder ?? []) }),
+    onColumnSizingChange: (u) => {
+      // TanStack stores 0 when dragged past the minimum; keep the width it shows
+      setColumnSizing(Object.fromEntries(Object.entries(resolve(u, columnSizing())).map(([k, w]) => [k, Math.max(60, w)])))
+      clearTimeout(widthsTimer)
+      widthsTimer = setTimeout(flushWidths, 400)
+    },
+    columnResizeMode: 'onChange',
+    defaultColumn: { minSize: 60, maxSize: 1200 },
     sortDescFirst: false,
     getRowId: (r) => r.id,
     getCoreRowModel: getCoreRowModel(),
@@ -98,14 +122,25 @@ export async function refreshLibraries() {
   setLibraries(await api.listLibraries())
 }
 
+/** Libraries in the user's sidebar order; new ones go to the end. */
+export const orderedLibraries = () => {
+  const order = prefs.libraryOrder
+  const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 1e6)
+  return libraries().map((l, i) => ({ l, i })).sort((a, b) => pos(a.l.id) - pos(b.l.id) || a.i - b.i).map((x) => x.l)
+}
+
 export async function selectLibrary(id: string | null) {
+  flushWidths()
+  setDetailId(undefined)
   setSearch('')
   setFilters([])
   setSorting([])
   setFormId(undefined)
   if (!id) return setLib(null)
   try {
-    setLib(await api.getLibrary(id))
+    const l = await api.getLibrary(id)
+    setColumnSizing(l.layout.columnWidths ?? {})
+    setLib(l)
     try { localStorage.setItem('lastLibrary', id) } catch { /* not remembered */ }
   } catch (e) { fail(e) }
 }
@@ -117,21 +152,23 @@ export async function startup() {
     let last: string | null = null
     try { last = localStorage.getItem('lastLibrary') } catch { /* none */ }
     const list = libraries()
-    const pick = list.find((l) => l.id === last) ?? list[0]
+    const pick = list.find((l) => l.id === last) ?? orderedLibraries()[0]
     if (pick) await selectLibrary(pick.id)
   } catch (e) { fail(e) }
   setLoaded(true)
 }
 
-export async function deleteCurrentLibrary() {
-  const l = lib()
+export const deleteCurrentLibrary = () => { const l = lib(); if (l) return deleteLibrary(l.id) }
+
+export async function deleteLibrary(id: string) {
+  const l = libraries().find((x) => x.id === id)
   if (!l) return
-  const yes = await confirmDialog(t('confirm.deleteLibrary', { name: l.name, count: l.records.length }), { okLabel: t('common.delete'), danger: true })
+  const yes = await confirmDialog(t('confirm.deleteLibrary', { name: l.name, count: l.recordCount }), { okLabel: t('common.delete'), danger: true })
   if (!yes) return
   try {
     await api.deleteLibrary(l.id)
     await refreshLibraries()
-    await selectLibrary(libraries()[0]?.id ?? null)
+    if (lib()?.id === l.id) await selectLibrary(orderedLibraries()[0]?.id ?? null)
     toast(t('toast.libraryDeleted', { name: l.name }), {
       label: t('common.undo'),
       run: async () => {
@@ -152,9 +189,19 @@ export async function importCsv() {
   } catch (e) { fail(e) }
 }
 
-export async function exportCsv() {
-  const l = lib()
-  if (!l) return
+/** Renames or re-icons a library (sidebar menu) without opening it. */
+export async function patchLibrary(id: string, patch: { name?: string; icon?: string }) {
+  try {
+    const updated = await api.updateLibrary(id, patch)
+    const l = lib()
+    if (l?.id === id) setLib({ ...l, name: updated.name, icon: updated.icon })
+    await refreshLibraries()
+  } catch (e) { fail(e) }
+}
+
+export const exportCsv = () => { const l = lib(); if (l) return exportLibraryCsv(l) }
+
+export async function exportLibraryCsv(l: { id: string; name: string }) {
   const path = await save({ defaultPath: `${l.name}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
   if (!path) return
   try {

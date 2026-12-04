@@ -1,14 +1,16 @@
 // "New library" and "Edit fields": name, icon, and the list of fields with their types and choices.
+// Fields are reordered by their grip handle (drag, or Alt+↑/↓ on the focused handle).
 import { createSignal, For, Index, Show } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
-import { ask } from '@tauri-apps/plugin-dialog'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-solid'
+import { GripVertical, Plus, Trash2 } from 'lucide-solid'
 import * as api from '../lib/native'
 import type { Field, FieldType } from '../lib/native'
-import { fail, lib, refreshLibraries, selectLibrary, setLib } from '../state'
+import { deleteCurrentLibrary, fail, lib, refreshLibraries, selectLibrary, setLib } from '../state'
 import { t, type Key } from '../i18n'
 import { LIB_ICONS, LibraryIcon, PALETTE, tagColor, type LibIcon } from '../icons'
 import { Modal } from './Modal'
+import { confirmDialog } from './Confirm'
+import { createReorder, moveByKey } from '../dnd'
 
 const TYPES: FieldType[] = ['text', 'note', 'number', 'currency', 'date', 'boolean', 'choice', 'rating', 'attachment', 'url', 'phone', 'email']
 
@@ -20,12 +22,20 @@ export function LibraryEditor(p: { mode: 'new' | 'edit'; onClose: () => void }) 
     structuredClone(current?.fields ?? [{ key: '', label: t('editor.defaultField'), type: 'text' as FieldType }]))
   const [error, setError] = createSignal('')
 
-  const move = (i: number, by: number) => setFields(produce((l) => { const [f] = l.splice(i, 1); l.splice(i + by, 0, f) }))
+  let list!: HTMLOListElement
+  const move = (from: number, to: number) => {
+    setFields(produce((l) => { l.splice(to, 0, ...l.splice(from, 1)) }))
+    queueMicrotask(() => list.querySelectorAll<HTMLElement>('.grip')[to]?.focus())
+  }
+  const dnd = createReorder({ axis: 'y', items: () => [...list.children] as HTMLElement[], onDrop: move })
+  const deleteIt = async () => {
+    await deleteCurrentLibrary()
+    if (lib()?.id !== current!.id) p.onClose()
+  }
   const remove = async (i: number) => {
     const f = fields[i]
     // only fields that already hold values need the warning
-    if (f.key && !(await ask(t('confirm.removeField', { name: f.label }),
-      { kind: 'warning', okLabel: t('editor.removeField'), cancelLabel: t('common.cancel') }))) return
+    if (f.key && !(await confirmDialog(t('confirm.removeField', { name: f.label }), { okLabel: t('editor.removeField'), danger: true }))) return
     setFields(produce((l) => l.splice(i, 1)))
   }
 
@@ -49,6 +59,9 @@ export function LibraryEditor(p: { mode: 'new' | 'edit'; onClose: () => void }) 
   return (
     <Modal wide title={t(p.mode === 'new' ? 'editor.newTitle' : 'editor.editTitle')} onClose={p.onClose}
       footer={<>
+        <Show when={p.mode === 'edit'}>
+          <button type="button" class="link-danger" onClick={deleteIt}>{t('menu.deleteLibrary')}</button>
+        </Show>
         <Show when={error()}><p class="error" role="alert">{error()}</p></Show>
         <span class="spacer" />
         <button class="btn" onClick={p.onClose}>{t('common.cancel')}</button>
@@ -69,10 +82,15 @@ export function LibraryEditor(p: { mode: 'new' | 'edit'; onClose: () => void }) 
       </fieldset>
 
       <h3>{t('editor.fields')}</h3>
-      <ol class="field-list">
+      <ol ref={list} class="field-list">
         <Index each={fields}>{(f, i) => (
-          <li class="field-item">
+          <li class="field-item reorderable" classList={{ dragging: dnd.isDragged(i) }} style={dnd.style(i)}>
             <div class="field-main">
+              <button type="button" class="grip" aria-label={t('reorder.handle', { name: f().label })}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onPointerDown={(e) => dnd.start(e, i)}
+                onKeyDown={(e) => moveByKey(e, i, fields.length, move)}>
+                <GripVertical size={20} aria-hidden="true" />
+              </button>
               <label class="sr-only" for={`fl-${i}`}>{t('editor.fieldName')}</label>
               <input id={`fl-${i}`} class="input" placeholder={t('editor.fieldName')} value={f().label}
                 onInput={(e) => setFields(i, 'label', e.currentTarget.value)} />
@@ -80,12 +98,6 @@ export function LibraryEditor(p: { mode: 'new' | 'edit'; onClose: () => void }) 
               <select id={`ft-${i}`} class="input" value={f().type} onChange={(e) => setFields(i, 'type', e.currentTarget.value as FieldType)}>
                 <For each={TYPES}>{(ty) => <option value={ty}>{t(`type.${ty}` as Key)}</option>}</For>
               </select>
-              <button type="button" class="btn small" disabled={i === 0} onClick={() => move(i, -1)}>
-                <ArrowUp size={18} aria-hidden="true" />{t('common.up')}
-              </button>
-              <button type="button" class="btn small" disabled={i === fields.length - 1} onClick={() => move(i, 1)}>
-                <ArrowDown size={18} aria-hidden="true" />{t('common.down')}
-              </button>
               <button type="button" class="btn small danger" onClick={() => remove(i)}>
                 <Trash2 size={18} aria-hidden="true" />{t('editor.removeField')}
               </button>

@@ -1,0 +1,101 @@
+/* Drag, resize, context menu, detail window. Only uses the tokens from app.css. */
+
+/* ---------- drag to reorder (dnd.ts) ---------- */
+.reorderable { transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+.reorderable.dragging {
+  position: relative; z-index: 5; cursor: grabbing;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--text) 22%, transparent), 0 2px 6px color-mix(in srgb, var(--text) 12%, transparent);
+  scale: 1.02; border-radius: var(--radius); background: var(--panel);
+}
+:root.just-dropped .reorderable { transition: none; }
+:root.is-dragging, :root.is-dragging * { user-select: none; -webkit-user-select: none; cursor: grabbing !important; }
+:root.is-resizing, :root.is-resizing * { user-select: none; -webkit-user-select: none; cursor: col-resize !important; }
+
+.grip {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2rem; height: 2.5rem; padding: 0;
+  color: var(--muted); background: none; border: 0; border-radius: 6px; cursor: grab; touch-action: none;
+}
+.grip:hover { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.grip:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.column-list .reorderable { padding: 0.15rem 0.4rem 0.15rem 0; }
+
+/* ---------- sidebar: width, reorder, "…" ---------- */
+@media (min-width: 721px) {
+  .app { grid-template-columns: var(--sidebar-w, 16rem) 1fr; }
+}
+.sidebar { position: relative; }
+.sidebar-resizer {
+  position: absolute; top: 0; right: -4px; bottom: 0; width: 8px; z-index: 6; cursor: col-resize; touch-action: none;
+}
+.sidebar-resizer::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--accent);
+  opacity: 0; transition: opacity 0.15s var(--ease);
+}
+.sidebar-resizer:hover::after, .sidebar-resizer:focus-visible::after, :root.is-resizing .sidebar-resizer::after { opacity: 1; }
+.sidebar-resizer:focus-visible { outline: none; }
+
+.lib-li { position: relative; touch-action: none; }
+.lib-li.dragging { background: var(--sidebar); }
+.lib-more {
+  position: absolute; right: 0.35rem; top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; padding: 0; color: inherit; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.12s var(--ease);
+}
+.lib-li:hover .lib-more, .lib-li:focus-within .lib-more { opacity: 1; pointer-events: auto; }
+.lib-li:hover .lib-count, .lib-li:focus-within .lib-count { visibility: hidden; }
+.lib-more:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.lib-rename { min-height: 2.75rem; margin: 0; }
+
+/* ---------- context menu ---------- */
+.context-menu {
+  position: fixed; z-index: 100; min-width: 13rem; padding: 0.3rem; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 20%, transparent);
+  transform-origin: top left; animation: menu-in 0.14s var(--ease);
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96); } }
+.menu-item {
+  display: block; width: 100%; padding: 0.45rem 0.75rem; font: inherit; text-align: left; color: inherit;
+  background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus { background: var(--accent); color: var(--accent-text); outline: none; }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger:hover, .menu-item.danger:focus { background: var(--danger); color: var(--accent-text); }
+.menu-sep { height: 1px; margin: 0.3rem 0.5rem; background: var(--border); }
+
+/* ---------- table: resize and move columns, selected row ---------- */
+.data-table th.col-head { position: sticky; cursor: grab; touch-action: none; }
+.data-table th.dragging { opacity: 0.85; z-index: 3; border-radius: 0; scale: 1; }
+.data-table th.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.data-table th.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.col-resizer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 8px; z-index: 2; cursor: col-resize; touch-action: none;
+}
+.col-resizer::after {
+  content: ''; position: absolute; top: 20%; bottom: 20%; left: 3px; width: 2px; border-radius: 1px;
+  background: var(--border); transition: background 0.12s var(--ease);
+}
+.col-resizer:hover::after, .col-resizer.active::after { top: 0; bottom: 0; background: var(--accent); }
+.table-wrap.resizing, .table-wrap.resizing * { cursor: col-resize !important; user-select: none; }
+/* a set width wins over the content's own width (table cells otherwise never shrink below their text) */
+.data-table td.sized > *, .data-table th.sized > .sort-btn { contain: inline-size; overflow: hidden; }
+.data-table td.sized { overflow: hidden; }
+.data-table tr.selected td { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.row-actions { white-space: nowrap; }
+.row-actions .btn + .btn { margin-left: 0.3rem; }
+
+/* ---------- detail window ---------- */
+.detail-nav { justify-content: center; margin-bottom: 1rem; }
+.detail-fields .form-row label { font-size: 1.05rem; }
+.detail-fields .input { font-size: 1.1rem; }
+
+/* ---------- field editor ---------- */
+.link-danger {
+  padding: 0.2rem 0; font: inherit; font-size: 0.95rem; color: var(--danger); background: none; border: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.link-danger:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reorderable, .context-menu, .lib-more { transition: none; animation: none; }
+}
