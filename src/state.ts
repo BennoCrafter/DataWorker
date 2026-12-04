@@ -1,0 +1,254 @@
+// App state: the library list, the open library, search/filters/sort, toasts, and the actions that change them.
+import { createMemo, createRoot, createSignal } from 'solid-js'
+import { createSolidTable, getCoreRowModel, getSortedRowModel, type SortingState, type SortingFn } from '@tanstack/solid-table'
+import { ask, open, save } from '@tauri-apps/plugin-dialog'
+import { revealItemInDir } from '@tauri-apps/plugin-opener'
+import * as api from './lib/native'
+import type { AppInfo, DataRecord, Field, Library, LibraryLayout, LibrarySummary, SavedView } from './lib/native'
+import { matches, parseNum, type Filter } from './filter'
+import { t } from './i18n'
+import { isMac } from './lib/env'
+
+export const [info, setInfo] = createSignal<AppInfo>({ version: '', dataDir: '' })
+export const [libraries, setLibraries] = createSignal<LibrarySummary[]>([])
+/** The open library. Replaced as a whole on every change. shortcut: re-renders all rows per edit, fine for a few thousand records. */
+export const [lib, setLib] = createSignal<Library | null>(null)
+export const [search, setSearch] = createSignal('')
+export const [filters, setFilters] = createSignal<Filter[]>([])
+export const [sorting, setSorting] = createSignal<SortingState>([])
+/** The record the Form view shows. */
+export const [formId, setFormId] = createSignal<string>()
+export const [dialog, setDialog] = createSignal<'settings' | 'edit-fields' | 'new-library' | null>(null)
+export const [loaded, setLoaded] = createSignal(false)
+
+// ---------- toasts ----------
+export interface Toast { id: number; text: string; action?: { label: string; run: () => void } }
+export const [toasts, setToasts] = createSignal<Toast[]>([])
+let toastId = 0
+export function toast(text: string, action?: Toast['action']) {
+  const id = ++toastId
+  setToasts((l) => [...l, { id, text, action }])
+  setTimeout(() => dismiss(id), 10000)
+}
+export const dismiss = (id: number) => setToasts((l) => l.filter((x) => x.id !== id))
+export const fail = (e: unknown) => toast(`${t('error.generic')} ${e}`)
+
+// ---------- layout ----------
+export const view = () => lib()?.layout.view ?? 'table'
+
+/** Fields in the user's column order (fields added later go last). */
+export const orderedFields = () => {
+  const l = lib()
+  if (!l) return []
+  const order = l.layout.columnOrder ?? []
+  const pos = (f: Field) => (order.includes(f.key) ? order.indexOf(f.key) : 1e6 + l.fields.indexOf(f))
+  return [...l.fields].sort((a, b) => pos(a) - pos(b))
+}
+export const isHidden = (key: string) => lib()?.layout.hidden?.includes(key) ?? false
+
+/** Changes the UI layout locally at once and stores it with the library. */
+export function setLayout(patch: Partial<LibraryLayout>) {
+  const l = lib()
+  if (!l) return
+  const layout = { ...l.layout, ...patch }
+  setLib({ ...l, layout })
+  api.updateLibrary(l.id, { layout }).catch(fail)
+}
+export const setView = (v: NonNullable<LibraryLayout['view']>) => setLayout({ view: v })
+
+// ---------- the rows every view shows: searched, filtered, sorted ----------
+const numSort: SortingFn<DataRecord> = (a, b, id) => {
+  const x = parseNum(a.getValue<string>(id)), y = parseNum(b.getValue<string>(id))
+  return (isNaN(x) ? -Infinity : x) - (isNaN(y) ? -Infinity : y)
+}
+const textSort: SortingFn<DataRecord> = (a, b, id) =>
+  a.getValue<string>(id).localeCompare(b.getValue<string>(id), undefined, { numeric: true, sensitivity: 'base' })
+
+export const table = createRoot(() => {
+  const data = createMemo(() => {
+    const l = lib()
+    return l ? l.records.filter((r) => matches(r, l.fields, search(), filters())) : []
+  })
+  // memos: TanStack recomputes whenever it sees a new array
+  const columns = createMemo(() => orderedFields().map((f) => ({
+    id: f.key,
+    accessorFn: (r: DataRecord) => r.values[f.key] ?? '',
+    sortingFn: ['number', 'currency', 'rating'].includes(f.type) ? numSort : textSort,
+  })))
+  const visibility = createMemo(() => Object.fromEntries((lib()?.layout.hidden ?? []).map((k) => [k, false])))
+  return createSolidTable<DataRecord>({
+    get data() { return data() },
+    get columns() { return columns() },
+    state: {
+      get sorting() { return sorting() },
+      get columnVisibility() { return visibility() },
+    },
+    onSortingChange: (u) => setSorting(typeof u === 'function' ? u(sorting()) : u),
+    sortDescFirst: false,
+    getRowId: (r) => r.id,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  })
+})
+export const rows = () => table.getRowModel().rows.map((r) => r.original)
+
+// ---------- libraries ----------
+export async function refreshLibraries() {
+  setLibraries(await api.listLibraries())
+}
+
+export async function selectLibrary(id: string | null) {
+  setSearch('')
+  setFilters([])
+  setSorting([])
+  setFormId(undefined)
+  if (!id) return setLib(null)
+  try {
+    setLib(await api.getLibrary(id))
+    try { localStorage.setItem('lastLibrary', id) } catch { /* not remembered */ }
+  } catch (e) { fail(e) }
+}
+
+export async function startup() {
+  try {
+    setInfo(await api.appInfo())
+    await refreshLibraries()
+    let last: string | null = null
+    try { last = localStorage.getItem('lastLibrary') } catch { /* none */ }
+    const list = libraries()
+    const pick = list.find((l) => l.id === last) ?? list[0]
+    if (pick) await selectLibrary(pick.id)
+  } catch (e) { fail(e) }
+  setLoaded(true)
+}
+
+export async function deleteCurrentLibrary() {
+  const l = lib()
+  if (!l) return
+  const yes = await ask(t('confirm.deleteLibrary', { name: l.name, count: l.records.length }),
+    { kind: 'warning', okLabel: t('common.delete'), cancelLabel: t('common.cancel') })
+  if (!yes) return
+  try {
+    await api.deleteLibrary(l.id)
+    await refreshLibraries()
+    await selectLibrary(libraries()[0]?.id ?? null)
+    toast(t('toast.libraryDeleted', { name: l.name }), {
+      label: t('common.undo'),
+      run: async () => {
+        try { await api.restoreLibrary(l.id); await refreshLibraries(); await selectLibrary(l.id) } catch (e) { fail(e) }
+      },
+    })
+  } catch (e) { fail(e) }
+}
+
+export async function importCsv() {
+  const path = await open({ multiple: false, directory: false, filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }] })
+  if (!path) return
+  try {
+    const l = await api.importCsv(path)
+    await refreshLibraries()
+    await selectLibrary(l.id)
+    toast(t('toast.imported', { name: l.name, count: l.records.length }))
+  } catch (e) { fail(e) }
+}
+
+export async function exportCsv() {
+  const l = lib()
+  if (!l) return
+  const path = await save({ defaultPath: `${l.name}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+  if (!path) return
+  try {
+    await api.exportCsv(l.id, path)
+    toast(t('toast.exported'), { label: t(isMac ? 'common.showInFinder' : 'common.showFile'), run: () => revealItemInDir(path).catch(fail) })
+  } catch (e) { fail(e) }
+}
+
+// ---------- records ----------
+const replaceRecord = (rec: DataRecord) => {
+  const l = lib()
+  if (l) setLib({ ...l, records: l.records.map((r) => (r.id === rec.id ? rec : r)) })
+}
+
+export async function saveValue(recordId: string, key: string, value: string) {
+  const l = lib()
+  const rec = l?.records.find((r) => r.id === recordId)
+  if (!l || !rec || (rec.values[key] ?? '') === value) return
+  // show it at once; the backend's answer replaces it
+  replaceRecord({ ...rec, values: { ...rec.values, [key]: value } })
+  try { replaceRecord(await api.updateRecord(l.id, recordId, { [key]: value })) } catch (e) { replaceRecord(rec); fail(e) }
+}
+
+/** Adds an empty record and shows it in the Form view; clears the search so it can't hide. */
+export async function newRecord() {
+  const l = lib()
+  if (!l) return
+  try {
+    const rec = await api.createRecord(l.id, {})
+    setSearch('')
+    setFilters([])
+    setLib({ ...lib()!, records: [...lib()!.records, rec] })
+    setFormId(rec.id)
+    setView('form')
+    refreshLibraries()
+  } catch (e) { fail(e) }
+}
+
+/** A short name for a record: its first filled text value. */
+export const recordTitle = (r: DataRecord) => {
+  const fields = orderedFields()
+  const f = fields.find((f) => f.type === 'text' && r.values[f.key]) ?? fields.find((f) => r.values[f.key])
+  return (f && r.values[f.key]) || t('record.untitled')
+}
+
+export async function deleteRecord(rec: DataRecord) {
+  const l = lib()
+  if (!l) return
+  const yes = await ask(t('confirm.deleteRecord', { title: recordTitle(rec) }),
+    { kind: 'warning', okLabel: t('common.delete'), cancelLabel: t('common.cancel') })
+  if (!yes) return
+  const index = l.records.findIndex((r) => r.id === rec.id)
+  try {
+    const removed = await api.deleteRecord(l.id, rec.id)
+    setLib({ ...lib()!, records: lib()!.records.filter((r) => r.id !== rec.id) })
+    refreshLibraries()
+    toast(t('toast.recordDeleted'), {
+      label: t('common.undo'),
+      run: async () => {
+        try {
+          await api.restoreRecord(l.id, removed, index)
+          if (lib()?.id === l.id) setLib(await api.getLibrary(l.id))
+          refreshLibraries()
+        } catch (e) { fail(e) }
+      },
+    })
+  } catch (e) { fail(e) }
+}
+
+// ---------- saved filters ----------
+export function applySavedView(v: SavedView) {
+  setSearch(v.search)
+  setFilters(v.filters)
+  setSorting(v.sort.map((s) => ({ id: s.field, desc: s.desc })))
+}
+
+export async function saveCurrentView(name: string) {
+  const l = lib()
+  if (!l) return
+  const v: SavedView = {
+    id: crypto.randomUUID(), name, search: search(), filters: filters(),
+    sort: sorting().map((s) => ({ field: s.id, desc: s.desc })),
+  }
+  await updateViews([...l.views, v])
+  return v
+}
+
+export async function deleteSavedView(id: string) {
+  const l = lib()
+  if (l) await updateViews(l.views.filter((v) => v.id !== id))
+}
+
+async function updateViews(views: SavedView[]) {
+  const l = lib()!
+  setLib({ ...l, views })
+  await api.updateLibrary(l.id, { views }).catch(fail)
+}
