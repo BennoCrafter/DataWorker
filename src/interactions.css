@@ -66,8 +66,12 @@
 /* ---------- table: resize and move columns, selected row ---------- */
 .data-table th.col-head { position: sticky; cursor: grab; touch-action: none; }
 .data-table th.dragging { opacity: 0.85; z-index: 3; border-radius: 0; scale: 1; }
-.data-table th.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
-.data-table th.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+/* drop marker: a thin insertion line, drawn as a pseudo-element so it doesn't shift the header */
+.data-table th.drop-before::before, .data-table th.drop-after::after {
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--accent);
+}
+.data-table th.drop-before::before { left: -1px; }
+.data-table th.drop-after::after { right: -1px; }
 .col-resizer {
   position: absolute; top: 0; right: 0; bottom: 0; width: 8px; z-index: 2; cursor: col-resize; touch-action: none;
 }
