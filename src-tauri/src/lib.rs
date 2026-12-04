@@ -1,23 +1,48 @@
-// Command stubs matching src/lib/native.ts — implemented by the backend agent.
-use serde_json::Value;
+//! Tauri commands — the backend half of the contract in src/lib/native.ts.
+mod csv;
+mod library;
+mod menu;
 
-type Res<T> = Result<T, String>;
-fn todo<T>() -> Res<T> { Err("not implemented".into()) }
+use library::{Field, Library, LibraryPatch, LibrarySummary, Record, Res, Store};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+use tauri::{AppHandle, Manager, State};
 
-#[tauri::command] fn app_info() -> Res<Value> { todo() }
-#[tauri::command] fn list_libraries() -> Res<Value> { todo() }
-#[tauri::command] fn get_library(id: String) -> Res<Value> { let _ = id; todo() }
-#[tauri::command] fn create_library(name: String, icon: String, fields: Value) -> Res<Value> { let _ = (name, icon, fields); todo() }
-#[tauri::command] fn update_library(id: String, patch: Value) -> Res<Value> { let _ = (id, patch); todo() }
-#[tauri::command] fn delete_library(id: String) -> Res<()> { let _ = id; todo() }
-#[tauri::command] fn restore_library(id: String) -> Res<Value> { let _ = id; todo() }
-#[tauri::command] fn create_record(library_id: String, values: Value) -> Res<Value> { let _ = (library_id, values); todo() }
-#[tauri::command] fn update_record(library_id: String, record_id: String, values: Value) -> Res<Value> { let _ = (library_id, record_id, values); todo() }
-#[tauri::command] fn delete_record(library_id: String, record_id: String) -> Res<Value> { let _ = (library_id, record_id); todo() }
-#[tauri::command] fn restore_record(library_id: String, record: Value, index: usize) -> Res<()> { let _ = (library_id, record, index); todo() }
-#[tauri::command] fn add_attachment(library_id: String, source_path: String) -> Res<String> { let _ = (library_id, source_path); todo() }
-#[tauri::command] fn import_csv(path: String) -> Res<Value> { let _ = path; todo() }
-#[tauri::command] fn export_csv(library_id: String, path: String) -> Res<()> { let _ = (library_id, path); todo() }
+type Values = BTreeMap<String, String>;
+
+#[tauri::command]
+fn app_info(app: AppHandle, store: State<Store>) -> Value {
+    json!({ "version": app.package_info().version.to_string(), "dataDir": store.root() })
+}
+
+#[tauri::command] fn list_libraries(store: State<Store>) -> Res<Vec<LibrarySummary>> { store.list() }
+#[tauri::command] fn get_library(store: State<Store>, id: String) -> Res<Library> { store.get(&id) }
+#[tauri::command] fn create_library(store: State<Store>, name: String, icon: String, fields: Vec<Field>) -> Res<Library> { store.create(&name, &icon, fields, vec![]) }
+#[tauri::command] fn update_library(store: State<Store>, id: String, patch: LibraryPatch) -> Res<Library> { store.update(&id, patch) }
+#[tauri::command] fn delete_library(store: State<Store>, id: String) -> Res<()> { store.delete(&id) }
+#[tauri::command] fn restore_library(store: State<Store>, id: String) -> Res<LibrarySummary> { store.restore(&id) }
+#[tauri::command] fn create_record(store: State<Store>, library_id: String, values: Values) -> Res<Record> { store.create_record(&library_id, values) }
+#[tauri::command] fn update_record(store: State<Store>, library_id: String, record_id: String, values: Values) -> Res<Record> { store.update_record(&library_id, &record_id, values) }
+#[tauri::command] fn delete_record(store: State<Store>, library_id: String, record_id: String) -> Res<Record> { store.delete_record(&library_id, &record_id) }
+#[tauri::command] fn restore_record(store: State<Store>, library_id: String, record: Record, index: usize) -> Res<()> { store.restore_record(&library_id, record, index) }
+#[tauri::command] fn add_attachment(store: State<Store>, library_id: String, source_path: String) -> Res<String> { store.add_attachment(&library_id, Path::new(&source_path)) }
+
+#[tauri::command]
+fn import_csv(store: State<Store>, path: String) -> Res<Library> {
+    let path = Path::new(&path);
+    // lossy like the old importer: a stray non-UTF-8 byte shouldn't block the whole import
+    let text = String::from_utf8_lossy(&std::fs::read(path).map_err(|e| e.to_string())?).into_owned();
+    let name = path.file_stem().map_or("Import".into(), |s| s.to_string_lossy().into_owned());
+    let (fields, records) = csv::import(&text);
+    store.create(&name, "layout-grid", fields, records)
+}
+
+#[tauri::command]
+fn export_csv(store: State<Store>, library_id: String, path: String) -> Res<()> {
+    let library = store.get(&library_id)?;
+    std::fs::write(path, csv::export(&library.fields, &library.records)).map_err(|e| e.to_string())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -26,6 +51,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            app.manage(Store::new(app.path().app_data_dir()?));
+            app.set_menu(menu::build(app.handle())?)?;
+            app.on_menu_event(menu::handle);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             app_info, list_libraries, get_library, create_library, update_library, delete_library, restore_library,
             create_record, update_record, delete_record, restore_record, add_attachment, import_csv, export_csv

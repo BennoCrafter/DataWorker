@@ -14,6 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+regex = "1.13.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2.12.5", features = ["macos-private-api", "protocol-asset"] }
@@ -21,3 +23,4 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+uuid = { version = "1.29.3", features = ["v4"] }
