@@ -38,9 +38,10 @@
 .lib-li.dragging { background: var(--sidebar); }
 .lib-more {
   position: absolute; right: 0.35rem; top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center;
-  width: 2rem; height: 2rem; padding: 0; color: inherit; background: var(--sidebar); border: 1px solid var(--border); border-radius: 8px;
-  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.12s var(--ease);
+  width: 1.75rem; height: 1.75rem; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%;
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.12s var(--ease), background-color 0.12s var(--ease);
 }
+.lib-more:hover { color: var(--text); background: var(--fill-strong); }
 .lib-li:hover .lib-more, .lib-li:focus-within .lib-more { opacity: 1; pointer-events: auto; }
 .lib-li:hover .lib-count, .lib-li:focus-within .lib-count { visibility: hidden; }
 .lib-more:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
