@@ -42,28 +42,13 @@ Download the latest version from the **[Releases page](https://github.com/BennoC
 
 ### Build from source
 
-DataWorker uses [Deno](https://deno.com/).
+DataWorker is a [Tauri v2](https://tauri.app/) app: a Rust backend with a SolidJS + Vite frontend. You need [Node 22+](https://nodejs.org/) with [pnpm](https://pnpm.io/) and [Rust](https://rustup.rs/) (plus the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your platform).
 
 ```sh
-deno task build
+pnpm install
+pnpm desktop        # run DataWorker in its own window with hot reload
+pnpm desktop:build  # build the app bundle into src-tauri/target/release/bundle/
 ```
-
-This builds the application into a standalone executable and `.app` bundle.
-
-For development, run:
-
-```sh
-deno task start
-```
-
-This launches DataWorker in its own application window.
-
-You can also run the web version in your system browser:
-
-```sh
-deno task serve
-```
-
 
 ### Import a Bento library
 
@@ -73,68 +58,62 @@ You can also import CSV files that weren't originally created by Bento, as long 
 
 ## Data Storage
 
-DataWorker stores everything locally on your Mac.
-
-Each library is stored as a separate JSON file in:
+DataWorker stores everything locally. Each library is stored as a separate JSON file in the app data folder, on macOS:
 
 ```text
-~/Library/Application Support/dataworker/libraries/
+~/Library/Application Support/de.bennowo.dataworker/libraries/
 ```
 
 Because the data is stored as plain JSON, it is also straightforward to back up your libraries manually.
 
 ## Project Structure
 
-| File                       | Description                                                      |
-| -------------------------- | ---------------------------------------------------------------- |
-| `server/library.ts`        | Data model for libraries, fields, and records, plus JSON storage |
-| `server/csv.ts`            | Bento CSV parsing, field-type detection, and CSV export          |
-| `server/library-routes.ts` | `/api/libraries*` and `/api/import-csv` HTTP routes              |
-| `ui/js/library.js`         | Main library UI, including the sidebar, table, and modals        |
+| Path         | Description                                              |
+| ------------ | -------------------------------------------------------- |
+| `src/`       | SolidJS frontend: sidebar, table, and modals             |
+| `src-tauri/` | Rust backend: libraries, JSON storage, CSV import/export |
+| `scripts/`   | Version bump, release and signing-secret helpers         |
 
 ## Commands
 
-| Command              | Description                                                  |
-| -------------------- | ------------------------------------------------------------ |
-| `deno task start`    | Run DataWorker in its native application window              |
-| `deno task serve`    | Run DataWorker in the system browser                         |
-| `deno task check`    | Type-check every entry point                                 |
-| `deno task build`    | Build the standalone binary and `.app` in `dist/`            |
-| `deno task notarize` | Sign, notarize, and staple the `.app`                        |
-| `deno task publish`  | Publish the built and notarized app to the `releases` branch |
-| `deno task release`  | Run `build` → `notarize` → `publish`                         |
+| Command              | Description                                                      |
+| -------------------- | ---------------------------------------------------------------- |
+| `pnpm desktop`       | Run DataWorker in its native window (dev mode)                   |
+| `pnpm build`         | Type-check and build the frontend into `dist/`                   |
+| `pnpm desktop:build` | Build the installable app for the current platform               |
+| `pnpm bump`          | Raise the version (`patch`, `minor`, `major` or `1.2.3`)         |
+| `pnpm release`       | Bump, commit, tag and push to `main`; CI builds and publishes it |
 
 ## Releasing
 
-To create and publish a new build:
+```sh
+pnpm release          # patch; or: pnpm release minor | major | 1.2.3
+```
+
+This bumps the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` (and `Cargo.lock`), commits it, tags `vX.Y.Z` and pushes the branch to `main` together with the tag. The tag starts the [Release workflow](.github/workflows/release.yml), which builds macOS (universal, signed and notarized), Linux and Windows and publishes a GitHub release with the `latest.json` the in-app updater reads.
+
+### One-time setup
+
+macOS signing and notarization secrets (needs `gh auth login`, the Developer ID certificate in your keychain and its exported `.p12`; passwords are asked for hidden by `gh`):
 
 ```sh
-deno task release
+node scripts/apple-secrets.mjs path/to/cert.p12
 ```
 
-This runs the complete release pipeline:
+Updater signing key (press Enter at the password prompts: the workflow expects an empty password); put the printed public key into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`:
 
-```text
-build → notarize → publish
+```sh
+npx @tauri-apps/cli signer generate -w ~/.tauri/dataworker.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY -R BennoCrafter/DataWorker < ~/.tauri/dataworker.key
 ```
 
-### Publishing
-
-`deno task publish` can also be run independently after manually building and notarizing the application.
-
-The command force-pushes a single fresh commit containing only the zipped `.app` and its manifest to the `releases` branch.
-
-The branch is intentionally history-free so repeated releases don't cause the repository to accumulate another ~60 MB blob for every version.
-
-See [`scripts/publish.ts`](scripts/publish.ts) for the implementation and rationale.
-
-> **Do not edit the `releases` branch manually.**
+Keep `~/.tauri/dataworker.key` safe: without it, installed copies can no longer be updated.
 
 ## Requirements
 
-* macOS
-* [Deno](https://deno.com/) for building from source
-* An Apple Developer ID is required for the notarization step
+* macOS, Windows or Linux
+* Node 22+, pnpm and Rust for building from source
+* An Apple Developer ID for signed and notarized macOS releases
 
 ## License
 
