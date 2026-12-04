@@ -36,30 +36,30 @@ export function FilterPanel(p: { onClose: () => void }) {
                 </select>
                 <FilterValue field={fd()} filter={f()} onChange={(value) => update(i, { value })} />
               </>}</Show>
-              <button class="btn small" onClick={() => setFilters(filters().filter((_, j) => j !== i))}>{t('common.remove')}</button>
+              <button class="btn small quiet" onClick={() => setFilters(filters().filter((_, j) => j !== i))}>{t('common.remove')}</button>
             </li>
           )}</Index>
         </ul>
       </Show>
       <div class="panel-actions">
-        <button class="btn" onClick={add}><Plus size={20} aria-hidden="true" />{t('filter.add')}</button>
-        <button class="btn" onClick={() => { setFilters([]); setSearch(''); setSorting([]) }}>{t('filter.clear')}</button>
+        <button class="btn" onClick={add}><Plus size={18} aria-hidden="true" />{t('filter.add')}</button>
+        <button class="btn quiet" onClick={() => { setFilters([]); setSearch(''); setSorting([]) }}>{t('filter.clear')}</button>
         <span class="spacer" />
-        <button class="btn" onClick={p.onClose}>{t('common.done')}</button>
+        <button class="btn primary" onClick={p.onClose}>{t('common.done')}</button>
       </div>
 
       <h3 class="panel-title">{t('saved.title')}</h3>
       <form class="panel-actions" onSubmit={(e) => { e.preventDefault(); save() }}>
         <label for="view-name">{t('saved.nameLabel')}</label>
         <input id="view-name" class="input" value={name()} onInput={(e) => setName(e.currentTarget.value)} placeholder={t('saved.namePlaceholder')} />
-        <button class="btn primary" type="submit" disabled={!name().trim()}>{t('saved.save')}</button>
+        <button class="btn" type="submit" disabled={!name().trim()}>{t('saved.save')}</button>
       </form>
       <ul class="saved-list">
         <For each={lib()!.views}>{(v) => (
           <li>
             <span class="saved-name">{v.name}</span>
             <button class="btn small" onClick={() => applySavedView(v)}>{t('saved.use')}</button>
-            <button class="btn small danger" onClick={() => deleteSavedView(v.id)}>{t('common.delete')}</button>
+            <button class="btn link danger" onClick={() => deleteSavedView(v.id)}>{t('common.delete')}</button>
           </li>
         )}</For>
       </ul>

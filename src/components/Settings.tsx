@@ -1,6 +1,7 @@
-// Settings: language, look, text size, updates, where the data lives.
-import { createSignal, For, Show } from 'solid-js'
+// Settings: language, look, text size, updates, where the data lives. A compact sheet of grouped rows.
+import { For } from 'solid-js'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
+import { ChevronRight } from 'lucide-solid'
 import { prefs, setPref, type Prefs } from '../prefs'
 import { fail, info } from '../state'
 import { checkForUpdate, checking } from '../update'
@@ -8,57 +9,63 @@ import { t, type Key } from '../i18n'
 import { isMac } from '../lib/env'
 import { Modal } from './Modal'
 
-/** A row of big buttons where exactly one is chosen. */
+/** A segmented control where exactly one is chosen. */
 function Choice<K extends 'language' | 'appearance' | 'textSize'>(p: { pref: K; label: Key; options: [Prefs[K], Key | string][] }) {
   return (
-    <fieldset class="setting">
-      <legend>{t(p.label)}</legend>
-      <div class="segmented">
+    <div class="settings-row">
+      <span class="label" id={`l-${p.pref}`}>{t(p.label)}</span>
+      <div class="segmented" role="group" aria-labelledby={`l-${p.pref}`}>
         <For each={p.options}>{([value, label]) => (
           <button class="btn" aria-pressed={prefs[p.pref] === value} onClick={() => setPref(p.pref, value)}>
             {label.includes('.') ? t(label as Key) : label}
           </button>
         )}</For>
       </div>
-    </fieldset>
+    </div>
+  )
+}
+
+function Toggle(p: { pref: 'contrast' | 'autoUpdate'; label: Key }) {
+  return (
+    <label class="settings-row">
+      <span class="label">{t(p.label)}</span>
+      <input type="checkbox" role="switch" class="switch" checked={prefs[p.pref]} onChange={(e) => setPref(p.pref, e.currentTarget.checked)} />
+    </label>
   )
 }
 
 export function Settings(p: { onClose: () => void }) {
-  const [details, setDetails] = createSignal(false)
   return (
-    <Modal title={t('settings.title')} onClose={p.onClose}>
-      <Choice pref="language" label="settings.language" options={[['system', 'settings.system'], ['de', 'Deutsch'], ['en', 'English']]} />
-      <Choice pref="appearance" label="settings.appearance" options={[['system', 'settings.system'], ['light', 'settings.light'], ['dark', 'settings.dark']]} />
-      <Choice pref="textSize" label="settings.textSize" options={[['normal', 'settings.normal'], ['large', 'settings.large'], ['xlarge', 'settings.xlarge']]} />
-      <label class="check setting">
-        <input type="checkbox" checked={prefs.contrast} onChange={(e) => setPref('contrast', e.currentTarget.checked)} />
-        {t('settings.contrast')}
-      </label>
+    <Modal title={t('settings.title')} onClose={p.onClose}
+      footer={<><span class="spacer" /><button class="btn primary" onClick={p.onClose}>{t('common.done')}</button></>}>
+      <div class="settings-group">
+        <Choice pref="language" label="settings.language" options={[['system', 'settings.system'], ['de', 'Deutsch'], ['en', 'English']]} />
+        <Choice pref="appearance" label="settings.appearance" options={[['system', 'settings.system'], ['light', 'settings.light'], ['dark', 'settings.dark']]} />
+        <Choice pref="textSize" label="settings.textSize" options={[['normal', 'settings.normal'], ['large', 'settings.large'], ['xlarge', 'settings.xlarge']]} />
+        <Toggle pref="contrast" label="settings.contrast" />
+      </div>
 
-      <fieldset class="setting">
-        <legend>{t('settings.updates')}</legend>
-        <div class="row">
+      <div class="settings-group">
+        <Toggle pref="autoUpdate" label="settings.autoUpdate" />
+        <div class="settings-row">
+          <span class="label">{t('settings.updates')}</span>
           <button class="btn" disabled={checking()} onClick={() => checkForUpdate(true)}>
             {t(checking() ? 'update.checking' : 'update.checkNow')}
           </button>
-          <label class="check">
-            <input type="checkbox" checked={prefs.autoUpdate} onChange={(e) => setPref('autoUpdate', e.currentTarget.checked)} />
-            {t('settings.autoUpdate')}
-          </label>
         </div>
-      </fieldset>
+        <div class="settings-row path-row">
+          <span class="label">{t('settings.dataFolder')}</span>
+          <span class="path" title={info().dataDir}><bdi>{info().dataDir}</bdi></span>
+          <button class="btn" onClick={() => revealItemInDir(info().dataDir).catch(fail)}>
+            {t(isMac ? 'common.showInFinder' : 'common.showFile')}
+          </button>
+        </div>
+      </div>
 
-      <fieldset class="setting">
-        <legend>{t('settings.dataFolder')}</legend>
-        <p class="path">{info().dataDir}</p>
-        <button class="btn" onClick={() => revealItemInDir(info().dataDir).catch(fail)}>
-          {t(isMac ? 'common.showInFinder' : 'common.showFile')}
-        </button>
-      </fieldset>
-
-      <button class="btn quiet small" aria-expanded={details()} onClick={() => setDetails(!details())}>{t('settings.details')}</button>
-      <Show when={details()}><p class="hint">{t('settings.version', { version: info().version })}</p></Show>
+      <details class="about">
+        <summary><ChevronRight size={16} aria-hidden="true" />{t('settings.details')}</summary>
+        <p>DataWorker · {t('settings.version', { version: info().version })}</p>
+      </details>
     </Modal>
   )
 }

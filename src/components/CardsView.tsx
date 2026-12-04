@@ -1,5 +1,6 @@
 // A grid of cards: title, first picture, a few more values. Clicking a card opens it in the Form view.
 import { For, Show } from 'solid-js'
+import { TransitionGroup } from 'solid-transition-group'
 import type { DataRecord } from '../lib/native'
 import { isHidden, orderedFields, recordTitle, rows, setFormId, setView } from '../state'
 import { FieldValue, fileSrc, isImage } from './Field'
@@ -15,6 +16,7 @@ export function CardsView() {
 
   return (
     <div class="cards">
+      <TransitionGroup name="item">
       <For each={rows()}>{(r) => (
         <button class="card" onClick={() => { setFormId(r.id); setView('form') }}>
           <Show when={picture(r)}>{(name) => <img class="card-img" src={fileSrc(name())} alt="" />}</Show>
@@ -26,6 +28,7 @@ export function CardsView() {
           )}</For>
         </button>
       )}</For>
+      </TransitionGroup>
     </div>
   )
 }
