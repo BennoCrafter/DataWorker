@@ -30,6 +30,8 @@ export interface LibraryLayout {
   columnOrder?: string[]
   hidden?: string[]
   view?: 'table' | 'form' | 'cards'
+  /** column key → width in px (Excel-style resize) */
+  columnWidths?: Record<string, number>
 }
 
 export interface SavedView {

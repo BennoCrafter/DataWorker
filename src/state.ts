@@ -1,7 +1,8 @@
 // App state: the library list, the open library, search/filters/sort, toasts, and the actions that change them.
 import { createMemo, createRoot, createSignal } from 'solid-js'
 import { createSolidTable, getCoreRowModel, getSortedRowModel, type SortingState, type SortingFn } from '@tanstack/solid-table'
-import { ask, open, save } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
+import { confirmDialog } from './components/Confirm'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import * as api from './lib/native'
 import type { AppInfo, DataRecord, Field, Library, LibraryLayout, LibrarySummary, SavedView } from './lib/native'
@@ -125,8 +126,7 @@ export async function startup() {
 export async function deleteCurrentLibrary() {
   const l = lib()
   if (!l) return
-  const yes = await ask(t('confirm.deleteLibrary', { name: l.name, count: l.records.length }),
-    { kind: 'warning', okLabel: t('common.delete'), cancelLabel: t('common.cancel') })
+  const yes = await confirmDialog(t('confirm.deleteLibrary', { name: l.name, count: l.records.length }), { okLabel: t('common.delete'), danger: true })
   if (!yes) return
   try {
     await api.deleteLibrary(l.id)
@@ -203,8 +203,7 @@ export const recordTitle = (r: DataRecord) => {
 export async function deleteRecord(rec: DataRecord) {
   const l = lib()
   if (!l) return
-  const yes = await ask(t('confirm.deleteRecord', { title: recordTitle(rec) }),
-    { kind: 'warning', okLabel: t('common.delete'), cancelLabel: t('common.cancel') })
+  const yes = await confirmDialog(t('confirm.deleteRecord', { title: recordTitle(rec) }), { okLabel: t('common.delete'), danger: true })
   if (!yes) return
   const index = l.records.findIndex((r) => r.id === rec.id)
   try {
