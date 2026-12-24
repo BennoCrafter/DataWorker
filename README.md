@@ -29,7 +29,7 @@ Bento made it easy to create small, flexible databases without a complicated set
 * Create a **library** for anything you want to organize
 * Add your own fields
 * Enter and edit records directly in a table
-* Basic sort and search your data
+* Sort and search your data, even with typos
 * Import existing Bento CSV exports
 * Export your libraries back to CSV
 * Keep everything **local on your Mac**

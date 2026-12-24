@@ -6,7 +6,7 @@ import { confirmDialog } from './components/Confirm'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import * as api from './lib/native'
 import type { AppInfo, DataRecord, Field, Library, LibraryLayout, LibrarySummary, SavedView } from './lib/native'
-import { matches, parseNum, type Filter } from './filter'
+import { parseNum, passesAll, searchRecords, type Filter } from './filter'
 import { t } from './i18n'
 import { isMac } from './lib/env'
 import { prefs } from './prefs'
@@ -83,7 +83,8 @@ export const table = createRoot(() => {
   // memos: TanStack recomputes whenever it sees a new array; layout-only changes keep the same records and fields
   const records = createMemo(() => lib()?.records ?? [])
   const fields = createMemo(() => lib()?.fields ?? [])
-  const data = createMemo(() => records().filter((r) => matches(r, fields(), search(), filters())))
+  const found = createMemo(() => searchRecords(records(), fields(), search()))
+  const data = createMemo(() => found().filter((r) => passesAll(r, filters())))
   const columns = createMemo(() => fields().map((f) => ({
     id: f.key,
     accessorFn: (r: DataRecord) => r.values[f.key] ?? '',
